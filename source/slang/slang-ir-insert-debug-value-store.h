@@ -13,7 +13,14 @@ struct IRInst;
 struct DebugValueStoreContext
 {
     Dictionary<IRType*, bool> m_mapTypeToDebugability;
+
+    // True if a variable of `type` gets a debug variable.
     bool isDebuggableType(IRType* type);
+
+    // True if `type` is data a debugger can show: basic, vector, matrix, pointer and enum
+    // types, generic type parameters, and structs and arrays built from them.
+    bool isDebuggableDataType(IRType* type);
+
     void insertDebugValueStore(IRFunc* func);
     bool isTypeKind(IRInst* inst);
 };
