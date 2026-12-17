@@ -19,7 +19,31 @@ bool DebugValueStoreContext::isTypeKind(IRInst* inst)
         return false;
     }
 }
+
+bool DebugValueStoreContext::isDebuggableHandleType(IRType* type)
+{
+    return as<IRTextureTypeBase>(type) || as<IRSamplerStateTypeBase>(type);
+}
+
 bool DebugValueStoreContext::isDebuggableType(IRType* type)
+{
+    // Consider this example:
+    //
+    //     Texture2D<float4> textureAlias = inputTexture;
+    //     SamplerState samplerAlias = inputSampler;
+    //
+    // The aliases hold handles rather than data, but a debugger should still show which
+    // resource each one names. A handle has no storage of its own, so its debug variable is
+    // described only by `DebugValue` on the handle value.
+    //
+    // Only a whole handle is accepted here. An aggregate that contains handles goes through
+    // `isDebuggableDataType`, which rejects it: resource type legalization splits a struct of
+    // handles into separate values, and describing an array of handles would force a load of
+    // the whole descriptor array, which is invalid SPIR-V for a runtime-sized one.
+    return isDebuggableHandleType(type) || isDebuggableDataType(type);
+}
+
+bool DebugValueStoreContext::isDebuggableDataType(IRType* type)
 {
     if (bool* result = m_mapTypeToDebugability.tryGetValue(type))
         return *result;
@@ -35,7 +59,7 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
             bool structDebuggable = true;
             for (auto field : structType->getFields())
             {
-                if (!isDebuggableType(field->getFieldType()))
+                if (!isDebuggableDataType(field->getFieldType()))
                 {
                     structDebuggable = false;
                     break;
@@ -48,7 +72,7 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
     case kIROp_UnsizedArrayType:
         {
             auto arrayType = static_cast<IRArrayTypeBase*>(type);
-            debuggable = isDebuggableType(arrayType->getElementType());
+            debuggable = isDebuggableDataType(arrayType->getElementType());
             break;
         }
     case kIROp_HLSLInputPatchType:
@@ -56,7 +80,7 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
     case kIROp_HLSLTriangleStreamType:
         {
             auto elementType = as<IRType>(type->getOperand(0));
-            debuggable = isDebuggableType(elementType);
+            debuggable = isDebuggableDataType(elementType);
             break;
         }
     case kIROp_VectorType:
@@ -72,14 +96,14 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
         {
             auto specType = as<IRSpecialize>(type);
             auto specTypeDebuggable =
-                isDebuggableType((IRType*)getResolvedInstForDecorations(specType));
+                isDebuggableDataType((IRType*)getResolvedInstForDecorations(specType));
             if (!specTypeDebuggable)
                 break;
             for (UInt i = 0; i < specType->getArgCount(); i++)
             {
                 auto arg = specType->getArg(i);
                 if (isTypeKind(arg->getDataType()) &&
-                    !isDebuggableType((IRType*)specType->getArg(i)))
+                    !isDebuggableDataType((IRType*)specType->getArg(i)))
                 {
                     specTypeDebuggable = false;
                     break;
@@ -91,7 +115,7 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
     case kIROp_EnumType:
         {
             auto enumType = as<IREnumType>(type);
-            debuggable = isDebuggableType(enumType->getTagType());
+            debuggable = isDebuggableDataType(enumType->getTagType());
             break;
         }
     default:

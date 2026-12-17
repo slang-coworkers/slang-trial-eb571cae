@@ -966,16 +966,11 @@ static LegalVal legalizeDebugVar(
             return ordinaryVal;
         }
     case LegalType::Flavor::tuple:
-        {
-            auto tupleType = type.getTuple();
-            for (auto ee : tupleType->elements)
-            {
-                auto innerResult = legalizeDebugVar(context, ee.type, originalInst);
-                if (innerResult.flavor != LegalVal::Flavor::none)
-                    return innerResult;
-            }
-            return LegalVal();
-        }
+        // A tuple holds the separately legalized special fields of an aggregate, such as the
+        // texture and sampler of `struct { Texture2D t; SamplerState s; }`. No single element
+        // stands for the whole variable, and a debug variable typed as one element would
+        // misdescribe it, so the variable gets no debug variable.
+        return LegalVal();
     default:
         return LegalVal();
     }

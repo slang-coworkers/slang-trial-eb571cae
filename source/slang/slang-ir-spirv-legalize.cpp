@@ -9,6 +9,7 @@
 #include "slang-ir-float-non-uniform-resource-index.h"
 #include "slang-ir-glsl-legalize.h"
 #include "slang-ir-inline.h"
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-insts.h"
 #include "slang-ir-layout.h"
 #include "slang-ir-legalize-composite-select.h"
@@ -2344,8 +2345,11 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             return;
         }
 
-        // Unsupported type, remove the DebugValue.
-        if (!isSimpleDataType(valueType))
+        // Unsupported type, remove the DebugValue. A texture or sampler handle is kept: the
+        // debug variable that holds it has no backing storage, so this DebugValue is the only
+        // record of which resource the variable names.
+        if (!isSimpleDataType(valueType) &&
+            !DebugValueStoreContext::isDebuggableHandleType(valueType))
             inst->removeAndDeallocate();
     }
 
